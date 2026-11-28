@@ -56,3 +56,16 @@ async def session(engine):
 @pytest.fixture
 def repo(session) -> ProductRepository:
     return ProductRepository(session)
+
+
+# ---------------------------------------------------------------- Module 3: seeded catalogue
+@pytest.fixture
+async def seeded(repo):
+    """The full 150-product catalogue, loaded through the real repository inside the test's
+    always-rolled-back transaction, so nothing is ever left behind for other tests."""
+    from app.catalogue import build_catalogue_records
+    from app.services.catalogue_seeder import CatalogueSeeder, to_product_create
+
+    records = build_catalogue_records()
+    await CatalogueSeeder(repo).seed([to_product_create(r) for r in records])
+    return records
