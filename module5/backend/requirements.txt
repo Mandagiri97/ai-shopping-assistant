@@ -1,0 +1,13 @@
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30
+pydantic>=2.8,<3.0
+pydantic-settings>=2.4,<3.0
+sqlalchemy[asyncio]>=2.0.30,<2.2
+asyncpg>=0.29
+alembic>=1.13
+
+# Module 4: embeddings and vector search
+chromadb>=1.0,<2.0
+sentence-transformers>=3.0,<6.0
+# Module 5: official Anthropic SDK (Claude API)
+anthropic>=0.40,<1.0
