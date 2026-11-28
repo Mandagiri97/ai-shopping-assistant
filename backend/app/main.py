@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from app import __version__
 from app.api import health
 from app.core.config import Settings, get_settings
+from app.core.database import Database
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestIDMiddleware
@@ -20,9 +21,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging(settings.log_level, settings.log_format)
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.info("startup", extra={"app_env": settings.app_env, "version": __version__})
-        yield  # later modules open/close DB pools, load the embedding model, etc. here
+        if settings.database_url is not None:
+            app.state.db = Database.from_settings(settings)  # lazy: does not connect yet
+            logger.info("database_engine_created", extra={"pool_size": settings.db_pool_size})
+        else:
+            logger.warning("database_not_configured")
+        yield
+        if app.state.db is not None:
+            await app.state.db.dispose()
+            logger.info("database_engine_disposed")
         logger.info("shutdown")
 
     app = FastAPI(
@@ -35,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=None if settings.is_production else "/openapi.json",
     )
     app.state.settings = settings
+    app.state.db = None  # set during lifespan startup
 
     app.add_middleware(RequestIDMiddleware)
     register_exception_handlers(app)

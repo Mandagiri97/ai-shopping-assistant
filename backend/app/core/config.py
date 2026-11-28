@@ -2,7 +2,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +12,9 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",  # unknown env vars are ignored, not errors
         case_sensitive=False,
+        # A validation error would otherwise echo the rejected value, e.g. a DATABASE_URL
+        # containing the password, into startup logs.
+        hide_input_in_errors=True,
     )
 
     app_name: str = "AI Shopping Assistant"
@@ -19,10 +22,26 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     log_format: Literal["json", "console"] = "json"
 
+    # --- Database (PostgreSQL via asyncpg). No default: credentials never live in code. ---
+    database_url: SecretStr | None = None  # SecretStr keeps the password out of logs/reprs
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+    db_max_overflow: int = Field(default=10, ge=0, le=100)
+    db_pool_timeout: float = Field(default=30.0, gt=0)  # seconds to wait for a free connection
+    db_connect_timeout: float = Field(default=5.0, gt=0)  # seconds to open a new connection
+    db_echo: bool = False  # True logs every SQL statement (incl. parameters): dev only
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _normalize_log_level(cls, value: object) -> object:
         return value.upper() if isinstance(value, str) else value
+
+    @field_validator("database_url")
+    @classmethod
+    def _require_asyncpg_driver(cls, value: SecretStr | None) -> SecretStr | None:
+        # Message must not echo the URL: it contains the password.
+        if value is not None and not value.get_secret_value().startswith("postgresql+asyncpg://"):
+            raise ValueError("DATABASE_URL must start with 'postgresql+asyncpg://'")
+        return value
 
     @property
     def is_production(self) -> bool:

@@ -40,6 +40,12 @@ class NotFoundError(AppError):
     default_message = "The requested resource was not found."
 
 
+class ConflictError(AppError):
+    status_code = 409
+    code = "conflict"
+    default_message = "The request conflicts with the current state of the resource."
+
+
 class ServiceUnavailableError(AppError):
     """For failing dependencies (database, Claude API, vector store) in later modules."""
 
